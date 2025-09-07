@@ -1,0 +1,229 @@
+
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8"/>
+<meta name="viewport" content="width=device-width, initial-scale=1"/>
+<title>Moneyline Bookie Balancer — Multi‑Market (Clean)</title>
+<style>
+  body{margin:0;font-family:system-ui,-apple-system,Segoe UI,Roboto;background:#0f172a;color:#e5e7eb}
+  .layout{display:grid;grid-template-columns:280px 1fr;min-height:100vh}
+  .sidebar{background:#0b1220;border-right:1px solid #1f2937;padding:12px;overflow:auto}
+  .main{padding:16px;max-width:1100px}
+  h1{margin:0 0 10px;font-size:1.3rem}
+  h2{margin:0 0 8px;font-size:1.05rem;color:#9ca3af}
+  .card{background:#111827;border:1px solid #1f2937;border-radius:12px;margin:10px 0}
+  .content{padding:12px}
+  input,select,textarea{width:100%;padding:9px 11px;border-radius:10px;border:1px solid #374151;background:#0b1220;color:#e5e7eb}
+  .grid{display:grid;gap:10px}
+  @media(min-width:900px){.grid-2{grid-template-columns:1fr 1fr}.grid-3{grid-template-columns:1fr 1fr 1fr}}
+  .btn{display:inline-block;background:#22c55e;color:#052e16;border:none;border-radius:10px;padding:9px 12px;font-weight:700;cursor:pointer}
+  .btn.ghost{background:#1f2937;color:#cbd5e1}
+  .btn.secondary{background:#3b82f6}
+  table{width:100%;border-collapse:collapse}
+  th,td{padding:8px;border-bottom:1px solid #1f2937;text-align:left}
+  .muted{color:#9ca3af}
+  .pill{display:inline-block;padding:2px 8px;border-radius:999px;background:#1f2937;font-size:.8rem;margin-right:6px}
+  .row{display:flex;gap:8px;align-items:center;padding:8px;border-radius:10px;border:1px solid transparent;cursor:pointer}
+  .row:hover{background:#0f1a2b;border-color:#1f2c40}
+  .row.active{background:#142037;border-color:#30445f}
+  .row .title{font-weight:700}
+  .row .meta{font-size:.78rem;color:#9ca3af;margin-left:auto;text-align:right}
+</style>
+</head>
+<body>
+<div class="layout">
+  <aside class="sidebar">
+    <h2>Markets</h2>
+    <div class="grid">
+      <input id="search" placeholder="Search title"/>
+      <div>
+        <button class="btn" id="newM">+ New</button>
+        <button class="btn ghost" id="dupM">Duplicate</button>
+        <button class="btn ghost" id="delM">Delete</button>
+      </div>
+      <div>
+        <button class="btn secondary" id="expAll">Export All</button>
+        <button class="btn ghost" id="impAll">Import All</button>
+        <input type="file" id="impAllFile" accept="application/json" style="display:none"/>
+      </div>
+    </div>
+    <div id="mList" style="margin-top:8px"></div>
+  </aside>
+
+  <main class="main">
+    <h1>Moneyline Bookie Balancer <span class="muted">(Multi‑Market)</span></h1>
+    <div class="muted" id="titleDisplay"></div>
+
+    <div class="grid grid-3">
+      <div class="card"><div class="content">
+        <h2>Market Setup</h2>
+        <label>Market Title</label>
+        <input id="title" placeholder="e.g., Chiefs @ Chargers"/>
+        <div class="grid grid-2" style="margin-top:6px">
+          <div><label>Fixed Overround %</label><input id="over" value="4.5"/></div>
+          <div><label>Target Hold %</label><input id="target" value="5"/></div>
+        </div>
+        <div class="grid grid-2" style="margin-top:6px">
+          <div><label>Favorite ML (neg)</label><input id="fav0" value="-150"/></div>
+          <div><label>Underdog ML (pos)</label><input id="dog0" value="+130"/></div>
+        </div>
+      </div></div>
+
+      <div class="card"><div class="content">
+        <h2>Auto‑Adjusted Odds</h2>
+        <div id="autoOdds"></div>
+        <div class="muted" style="font-size:.9rem;margin-top:6px">Odds tilt toward the under‑bet side while preserving overround.</div>
+      </div></div>
+
+      <div class="card"><div class="content">
+        <h2>Book Snapshot</h2>
+        <div id="snap"></div>
+      </div></div>
+    </div>
+
+    <div class="card"><div class="content">
+      <h2>Controls & Limits</h2>
+      <div class="grid grid-3">
+        <div><input type="checkbox" id="open" checked/> <label for="open"><b>Market Open</b></label></div>
+        <div><label>Max Stake per Bet</label><input id="maxBet" value="1000"/></div>
+        <div><label>Max Total per Bettor</label><input id="maxBettor" value="5000"/></div>
+      </div>
+      <div class="grid grid-3" style="margin-top:6px">
+        <div>
+          <label>When over a limit</label>
+          <select id="behav"><option value="cap">Cap</option><option value="reject">Reject</option></select>
+        </div>
+        <div><label>Max Market Handle</label><input id="maxHandle" value="20000"/></div>
+        <div><span class="pill" id="status">Open</span></div>
+      </div>
+    </div></div>
+
+    <div class="card"><div class="content">
+      <h2>Post a Bet</h2>
+      <div class="grid grid-3">
+        <div><label>Bettor</label><input id="bettor" placeholder="Alex"/></div>
+        <div><label>Side</label><select id="side"><option value="fav">Favorite</option><option value="dog">Underdog</option></select></div>
+        <div><label>Stake ($)</label><input id="stake" placeholder="100"/></div>
+      </div>
+      <div style="margin-top:6px"><label>Notes</label><textarea id="notes"></textarea></div>
+      <div style="margin-top:8px">
+        <button class="btn" id="add">Add Bet</button>
+        <button class="btn ghost" id="clear">Clear All Bets</button>
+        <button class="btn secondary" id="expCsv">Export CSV</button>
+        <span class="muted" id="notice" style="margin-left:6px"></span>
+      </div>
+    </div></div>
+
+    <div class="grid grid-2">
+      <div class="card"><div class="content">
+        <h2>Bets Ledger</h2>
+        <div id="ledger"></div>
+      </div></div>
+
+      <div class="card"><div class="content">
+        <h2>Settlement</h2>
+        <div class="grid grid-3">
+          <div><label>Winner</label><select id="win"><option value="fav">Favorite</option><option value="dog">Underdog</option></select></div>
+          <div><label>Price Basis</label><select id="basis"><option value="ticket">Ticket Price</option><option value="start">Starting Odds</option></select></div>
+          <div style="display:flex;gap:6px;align-items:end"><button class="btn secondary" id="grade">Grade</button><button class="btn ghost" id="ungrade">Ungrade</button></div>
+        </div>
+        <div id="settle" style="margin-top:8px"></div>
+      </div></div>
+    </div>
+  </main>
+</div>
+
+<script>
+(function(){
+  const $=id=>document.getElementById(id);
+  const sum=a=>a.reduce((s,x)=>s+x,0);
+  const money=x=>Number.isFinite(x)?('$'+x.toFixed(2)):'—';
+  const toNum=(v,fb=0)=>{const n=Number(String(v||'').replace(/[^0-9.\-]/g,''));return Number.isFinite(n)?n:fb;};
+  const mlFromProb=p=> p>=0.5?(-100*p/(1-p)):(100*(1-p)/p);
+  const fmtML=ml=>!Number.isFinite(ml)?'—':(ml>0?('+'+Math.round(ml)):'−'+Math.round(Math.abs(ml))).replace('−-','−');
+  const DL=(name,text,type='text/plain')=>{const blob=new Blob([text],{type});const url=URL.createObjectURL(blob);const a=document.createElement('a');a.href=url;a.download=name;document.body.appendChild(a);a.click();document.body.removeChild(a);URL.revokeObjectURL(url);};
+
+  const LS='mm_state_v2';
+  let MM={markets:[],activeId:null};
+  const newM=(title='New Market')=>({id:'m_'+Math.random().toString(36).slice(2), title, created_at:new Date().toISOString(), settings:{over:'4.5',target:'5',fav0:'-150',dog0:'+130',open:true,maxBet:'1000',maxBettor:'5000',behav:'cap',maxHandle:'20000',last:null}, bets:[], nextId:1});
+
+  function load(){try{const raw=localStorage.getItem(LS); if(raw) MM=JSON.parse(raw);}catch(e){} if(!MM.markets.length){const m=newM('Example Market'); MM={markets:[m],activeId:m.id}; save();} if(!MM.activeId) MM.activeId=MM.markets[0].id;}
+  function save(){try{localStorage.setItem(LS, JSON.stringify(MM));}catch(e){}}
+  function A(){return MM.markets.find(m=>m.id===MM.activeId)||MM.markets[0];}
+
+  function stacks(m){const F=sum(m.bets.filter(b=>!b.voided&&b.side==='fav').map(b=>b.stake)); const U=sum(m.bets.filter(b=>!b.voided&&b.side==='dog').map(b=>b.stake)); return {F,U};}
+  function autoOdds(m){const {F,U}=stacks(m); const O=1+Math.max(0,toNum(m.settings.over)/100); const H=F+U; if(H<=0){const a0=Math.abs(toNum(m.settings.fav0)), b0=Math.abs(toNum(m.settings.dog0)); if(!(a0>0&&b0>0)) return {a:NaN,b:NaN,pf:NaN,pd:NaN}; const pf0=a0/(a0+100), pd0=100/(b0+100); const s=O/(pf0+pd0); const pf=pf0*s, pd=pd0*s; return {a:mlFromProb(pf), b:mlFromProb(pd), pf, pd};} const pf=Math.max(.001,Math.min(.999,O*(F/H))); const pd=Math.max(.001,Math.min(.999,O*(U/H))); return {a:mlFromProb(pf), b:mlFromProb(pd), pf, pd};}
+  function netsStart(m){const {F,U}=stacks(m); const a0=Math.abs(toNum(m.settings.fav0)), b0=Math.abs(toNum(m.settings.dog0)); return {F,U, netFav:(a0>0)?(U - F*(100/a0)):0, netDog:(b0>0)?(F - U*(b0/100)):0, a0,b0};}
+  function americanProfit(stake, ml){ if(!Number.isFinite(stake)||!Number.isFinite(ml)) return 0; return (ml<0)? stake*(100/Math.abs(ml)) : stake*(ml/100); }
+
+  // Sidebar
+  const mList=$('mList'), search=$('search'), newBtn=$('newM'), dupBtn=$('dupM'), delBtn=$('delM'), expAll=$('expAll'), impAll=$('impAll'), impAllFile=$('impAllFile');
+  function renderList(){ const q=(search.value||'').toLowerCase().trim(); let html=''; MM.markets.filter(m=>!q||(m.title||'').toLowerCase().includes(q)).forEach(m=>{ const {F,U}=stacks(m); const status=m.settings.open?'OPEN':'CLOSED'; html+=`<div class="row ${m.id===MM.activeId?'active':''}" data-id="${m.id}"><div class="title">${m.title||'Untitled'}</div><div class="meta">H: ${money(F+U)} <span class="pill">${status}</span></div></div>`; }); mList.innerHTML=html||'<div class="muted">No markets.</div>'; mList.querySelectorAll('.row').forEach(d=>d.addEventListener('click',()=>{MM.activeId=d.getAttribute('data-id'); save(); inflate(); renderList();})); }
+  search.addEventListener('input', renderList);
+  newBtn.addEventListener('click', ()=>{const t=prompt('Market title?','New Market'); const m=newM(t||'New Market'); MM.markets.unshift(m); MM.activeId=m.id; save(); renderList(); inflate();});
+  dupBtn.addEventListener('click', ()=>{const src=A(); const m=newM((src.title||'Untitled')+' (Copy)'); m.settings=JSON.parse(JSON.stringify(src.settings)); MM.markets.unshift(m); MM.activeId=m.id; save(); renderList(); inflate();});
+  delBtn.addEventListener('click', ()=>{const src=A(); if(!src) return; if(!confirm('Delete market "'+(src.title||'Untitled')+'"?')) return; MM.markets=MM.markets.filter(x=>x.id!==src.id); if(!MM.markets.length){const m=newM('New Market'); MM.markets=[m];} MM.activeId=MM.markets[0].id; save(); renderList(); inflate();});
+  expAll.addEventListener('click', ()=>DL('all_markets.json', JSON.stringify(MM,null,2), 'application/json'));
+  impAll.addEventListener('click', ()=>impAllFile.click());
+  impAllFile.addEventListener('change', ()=>{ if(impAllFile.files&&impAllFile.files[0]){ const r=new FileReader(); r.onload=e=>{ try{ const obj=JSON.parse(String(e.target.result||'{}')); if(!obj||!Array.isArray(obj.markets)) throw new Error('Bad file'); MM=obj; if(!MM.activeId&&MM.markets.length) MM.activeId=MM.markets[0].id; save(); renderList(); inflate(); }catch(err){ alert('Import failed: '+err.message);} }; r.readAsText(impAllFile.files[0]); impAllFile.value=''; } });
+
+  // Main UI
+  const title=$('title'), titleDisplay=$('titleDisplay'), over=$('over'), target=$('target'), fav0=$('fav0'), dog0=$('dog0');
+  const autoOddsDiv=$('autoOdds'), snap=$('snap');
+  const open=$('open'), maxBet=$('maxBet'), maxBettor=$('maxBettor'), behav=$('behav'), maxHandle=$('maxHandle'), status=$('status');
+  const bettor=$('bettor'), side=$('side'), stake=$('stake'), notes=$('notes'), add=$('add'), clear=$('clear'), ledger=$('ledger'), expCsv=$('expCsv'), notice=$('notice');
+  const win=$('win'), basis=$('basis'), grade=$('grade'), ungrade=$('ungrade'), settle=$('settle');
+
+  function write(){ const m=A(); m.title=title.value||m.title; Object.assign(m.settings,{over:over.value,target:target.value,fav0:fav0.value,dog0:dog0.value,open:open.checked,maxBet:maxBet.value,maxBettor:maxBettor.value,behav:behav.value,maxHandle:maxHandle.value}); save(); }
+  function inflate(){ const m=A(); title.value=m.title||''; titleDisplay.textContent=m.title?('Market: '+m.title):''; over.value=m.settings.over; target.value=m.settings.target; fav0.value=m.settings.fav0; dog0.value=m.settings.dog0; open.checked=!!m.settings.open; maxBet.value=m.settings.maxBet; maxBettor.value=m.settings.maxBettor; behav.value=m.settings.behav; maxHandle.value=m.settings.maxHandle; renderAll(); }
+
+  function renderAll(){ const m=A(); const {F,U,netFav,netDog,a0,b0}=(()=>{const ns=netsStart(m); return {...ns};})(); const {a,b,pf,pd}=autoOdds(m);
+    autoOddsDiv.innerHTML=(Number.isFinite(a)&&Number.isFinite(b))?`<div class="pill">p_f ${(pf*100).toFixed(2)}%</div><div class="pill">p_d ${(pd*100).toFixed(2)}%</div><div class="grid grid-2" style="margin-top:6px"><div><div class="muted">Favorite ML</div><div><b>${fmtML(a)}</b></div></div><div><div class="muted">Underdog ML</div><div><b>${fmtML(b)}</b></div></div></div>`:'<div class="muted">Enter overround & starting odds (or place bets).</div>';
+    snap.innerHTML=`<ul><li>Handle: <b>${money(F+U)}</b></li><li>At starting odds → If Fav wins: <b>${money(netFav)}</b> • If Dog wins: <b>${money(netDog)}</b></li></ul>`;
+    const mh=toNum(m.settings.maxHandle); const openBy=(mh===0)||((F+U)<mh); status.textContent=(openBy&&m.settings.open)?'Open':(m.settings.open?'Closed (Handle Cap)':'Closed (Manual)');
+    renderLedger();
+  }
+
+  ['input','change','keyup'].forEach(ev=>[title,over,target,fav0,dog0,open,maxBet,maxBettor,behav,maxHandle].forEach(el=>el.addEventListener(ev,()=>{write(); renderAll();})));
+
+  add.addEventListener('click', ()=>{
+    const m=A();
+    const nm=(bettor.value.trim()||'Anonymous');
+    let st=toNum(stake.value);
+    const sd=(side.value==='dog')?'dog':'fav';
+    if(st<=0){ notice.textContent='Enter a positive stake.'; return; }
+    if(!m.settings.open){ notice.textContent='Market closed.'; return; }
+    const maxB=toNum(m.settings.maxBet), maxT=toNum(m.settings.maxBettor), beh=m.settings.behav;
+    if(maxB>0 && st>maxB){ if(beh==='reject'){ notice.textContent='Per-bet limit exceeded.'; return; } st=maxB; }
+    const spent = sum(m.bets.filter(b=>!b.voided && b.name===nm).map(b=>b.stake));
+    if(maxT>0 && spent+st>maxT){ const remain=Math.max(0,maxT-spent); if(beh==='reject'){ notice.textContent='Per-bettor limit would be exceeded.'; return; } st=remain; }
+    const mh=toNum(m.settings.maxHandle); const {F,U}=stacks(m); const hNow=F+U;
+    if(mh>0 && hNow+st>mh){ const remain=Math.max(0,mh-hNow); if(beh==='reject'){ notice.textContent='Handle limit would be exceeded.'; return; } st=remain; }
+    if(st<=0){ notice.textContent='Nothing accepted after caps.'; return; }
+
+    // capture a ticket price (auto odds if available, else starting)
+    const {a,b}=autoOdds(m); let price = (sd==='fav')?a:b;
+    if(!Number.isFinite(price)){ const a0=Math.abs(toNum(m.settings.fav0)), b0=Math.abs(toNum(m.settings.dog0)); price=(sd==='fav'&&a0>0)?-a0:((sd==='dog'&&b0>0)?b0:NaN); }
+    m.bets.push({id:m.nextId++, name:nm, side:sd, stake:st, ts:new Date().toISOString(), notes:notes.value||'', voided:false, price_ml:price, settled:false, paid:false});
+    save(); bettor.value=''; stake.value=''; notes.value=''; notice.textContent= (st<toNum(stake.value)?'Capped to '+money(st):'Added.');
+    renderAll();
+  });
+
+  clear.addEventListener('click', ()=>{ const m=A(); if(!confirm('Clear all bets?')) return; m.bets=[]; m.nextId=1; save(); renderAll(); notice.textContent='Cleared.'; });
+
+  function renderLedger(){ const m=A(); if(!m.bets.length){ ledger.innerHTML='<div class="muted">No bets yet.</div>'; return; } let html='<table><thead><tr><th>ID</th><th>Time</th><th>Bettor</th><th>Side</th><th>Stake</th><th>Ticket ML</th><th>Paid</th><th>Notes</th></tr></thead><tbody>'; m.bets.forEach(b=>{ html+=`<tr><td>#${b.id}${b.voided?' (VOID)':''}${b.settled?' (SETTLED)':''}</td><td>${new Date(b.ts).toLocaleString()}</td><td>${b.name||'—'}</td><td>${b.side==='fav'?'Favorite':'Underdog'}</td><td>${money(b.stake)}</td><td>${Number.isFinite(b.price_ml)?(b.price_ml>0?('+'+Math.round(b.price_ml)):'−'+Math.round(Math.abs(b.price_ml))):'—'}</td><td>${b.paid?'Yes':'No'}</td><td>${b.notes||''}</td></tr>`; }); html+='</tbody></table>'; ledger.innerHTML=html; }
+
+  expCsv.addEventListener('click', ()=>{ const m=A(); if(!m.bets.length){ notice.textContent='No bets to export.'; return; } const rows=[['market_title','id','bettor','side','stake','timestamp_iso','price_ml','notes','voided','settled']]; m.bets.forEach(b=>rows.push([m.title||'',b.id,b.name,b.side,b.stake,b.ts,Number.isFinite(b.price_ml)?b.price_ml:'',b.notes||'',b.voided?1:0,b.settled?1:0])); DL('bets_'+(m.title||'market').replace(/\s+/g,'_')+'.csv', rows.map(r=>r.map(x=>('"'+String(x).replace(/"/g,'""')+'"')).join(',')).join('\n'),'text/csv'); });
+
+  function gradeAll(){ const m=A(); const winSide=(win.value==='dog')?'dog':'fav'; const basisSel=(basis.value==='start')?'start':'ticket'; let handle=0,winners=0,losers=0,prof=0,loserStake=0; const a0=Math.abs(toNum(m.settings.fav0)), b0=Math.abs(toNum(m.settings.dog0)); m.bets.forEach(b=>{ if(b.voided) return; handle+=b.stake; const isWin=b.side===winSide; let ml=NaN; if(basisSel==='ticket' && Number.isFinite(b.price_ml)) ml=b.price_ml; else ml=(b.side==='fav'&&a0>0)?-a0:((b.side==='dog'&&b0>0)?b0:NaN); if(isWin){ winners++; prof+=americanProfit(b.stake, ml);} else { losers++; loserStake+=b.stake; } b.settled=true; }); const net=loserStake-prof; m.settings.last={winnerSide:winSide, basis:basisSel, at:new Date().toISOString(), totals:{handle,winners,losers,prof,loserStake,net}}; save(); return m.settings.last; }
+  function ungradeAll(){ const m=A(); let c=0; m.bets.forEach(b=>{ if(b.settled){ b.settled=false; if(b.paid) b.paid=false; c++; } }); m.settings.last=null; save(); return c; }
+
+  grade.addEventListener('click', ()=>{ const res=gradeAll(); settle.innerHTML=`<ul><li><b>Winner:</b> ${res.winnerSide==='fav'?'Favorite':'Underdog'} (${res.basis})</li><li>Handle: <b>${money(res.totals.handle)}</b></li><li>Winners: ${res.totals.winners} • Losers: ${res.totals.losers}</li><li>Paid to winners (profit only): <b>${money(res.totals.prof)}</b></li><li><b>Book Net:</b> ${money(res.totals.net)}</li></ul>`; renderAll(); });
+  ungrade.addEventListener('click', ()=>{ const c=ungradeAll(); settle.innerHTML=`Ungraded ${c} ticket(s).`; renderAll(); });
+
+  load(); renderList(); inflate();
+})();
+</script>
+</body>
+</html>
